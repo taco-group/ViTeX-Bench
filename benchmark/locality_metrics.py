@@ -27,7 +27,20 @@ def _lpips(device):
     global _LPIPS
     if _LPIPS is None:
         import lpips
-        _LPIPS = lpips.LPIPS(net="alex").to(device)
+        # torch>=2.6 defaults torch.load to weights_only=True, and the AlexNet
+        # and LPIPS linear checkpoints are pickles, so construction raises
+        # UnpicklingError. Load them with weights_only=False for this call only.
+        _orig_load = torch.load
+
+        def _load_full(*args, **kwargs):
+            kwargs.setdefault("weights_only", False)
+            return _orig_load(*args, **kwargs)
+
+        torch.load = _load_full
+        try:
+            _LPIPS = lpips.LPIPS(net="alex").to(device)
+        finally:
+            torch.load = _orig_load
         _LPIPS.eval()
     return _LPIPS
 
